@@ -1,0 +1,28 @@
+name: Keep backend awake
+
+# Render (plan gratuito) apaga el servicio tras 15 minutos sin visitas y tarda unos
+# 2 minutos en volver a arrancar. Este ping cada 5 minutos lo mantiene encendido.
+# La URL del servicio vive en la variable del repositorio RENDER_URL
+# (Settings > Secrets and variables > Actions > Variables), sin "/" al final.
+on:
+  schedule:
+    - cron: "*/5 * * * *"
+  workflow_dispatch:
+
+jobs:
+  ping:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Ping health check
+        env:
+          RENDER_URL: ${{ vars.RENDER_URL }}
+        run: |
+          if [ -z "$RENDER_URL" ]; then
+            echo "RENDER_URL no esta definida: no hay servicio que despertar."
+            exit 0
+          fi
+          # El health check no toca la base de datos, asi que Neon puede seguir dormida.
+          # Un fallo solo se registra: el siguiente ping vuelve a intentarlo.
+          curl -sS -m 200 -o /dev/null -w "health: %{http_code} en %{time_total}s\n" \
+            "$RENDER_URL/api/v1/health" || echo "El servicio no respondio en este ping."
